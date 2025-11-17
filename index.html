@@ -110,42 +110,23 @@
         .reset-btn:hover {
             background: #f57c00;
         }
-        .instructions {
-            background: #e3f2fd;
-            padding: 15px;
-            border-radius: 5px;
-            margin: 20px 0;
-            font-size: 14px;
-        }
-        .print-tips {
-            background: #fff8e1;
-            padding: 15px;
-            border-radius: 5px;
-            margin: 20px 0;
-            font-size: 14px;
-        }
         .status {
             text-align: center;
             margin: 10px 0;
             font-weight: bold;
             color: #666;
         }
+        
+        /* PDF-specific styles that won't show in the web view */
+        .pdf-only {
+            display: none;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>📷 Passport Photo Generator</h1>
-        <p style="text-align: center; color: #666;">Upload your photo to generate a PDF with 5 passport photos (3.5cm × 4.5cm) in one row</p>
         
-        <div class="instructions">
-            <strong>Instructions:</strong>
-            <ul>
-                <li>Upload a clear, front-facing photo with a plain background</li>
-                <li>Recommended: High-quality image for best results</li>
-                <li>The generated PDF will have 5 identical photos in one row</li>
-            </ul>
-        </div>
-
         <div class="upload-section" id="uploadArea">
             <input type="file" id="fileInput" accept="image/*">
             <button class="upload-btn" onclick="document.getElementById('fileInput').click()">
@@ -164,19 +145,12 @@
                 <button class="generate-btn" onclick="generatePDF()">🖨️ Generate Printable PDF</button>
                 <button class="reset-btn" onclick="resetApp()">🔄 Upload Different Photo</button>
             </div>
-            
-            <div class="print-tips">
-                <strong>Printing Tips:</strong>
-                <ul>
-                    <li>Use A4 paper for printing</li>
-                    <li>Set print margins to "None" or "Minimum" in printer settings</li>
-                    <li>Print at 100% scale (do not scale to fit)</li>
-                    <li>Use photo quality paper for best results</li>
-                </ul>
-            </div>
         </div>
 
         <div class="status" id="status"></div>
+        
+        <!-- Hidden container for PDF generation -->
+        <div id="pdfContainer" style="display: none;"></div>
     </div>
 
     <script>
@@ -189,6 +163,7 @@
         const previewSection = document.getElementById('previewSection');
         const photoGrid = document.getElementById('photoGrid');
         const status = document.getElementById('status');
+        const pdfContainer = document.getElementById('pdfContainer');
 
         // Create 5 photo cells
         for (let i = 0; i < 5; i++) {
@@ -245,6 +220,33 @@
                         cell.appendChild(previewImg);
                     }
                     
+                    // Also prepare the PDF container
+                    pdfContainer.innerHTML = '';
+                    const pdfGrid = document.createElement('div');
+                    pdfGrid.style.display = 'flex';
+                    pdfGrid.style.gap = '0';
+                    
+                    for (let i = 0; i < 5; i++) {
+                        const pdfCell = document.createElement('div');
+                        pdfCell.style.width = '3.5cm';
+                        pdfCell.style.height = '4.5cm';
+                        pdfCell.style.overflow = 'hidden';
+                        pdfCell.style.display = 'flex';
+                        pdfCell.style.alignItems = 'center';
+                        pdfCell.style.justifyContent = 'center';
+                        
+                        const pdfImg = document.createElement('img');
+                        pdfImg.src = e.target.result;
+                        pdfImg.style.width = '100%';
+                        pdfImg.style.height = '100%';
+                        pdfImg.style.objectFit = 'cover';
+                        
+                        pdfCell.appendChild(pdfImg);
+                        pdfGrid.appendChild(pdfCell);
+                    }
+                    
+                    pdfContainer.appendChild(pdfGrid);
+                    
                     // Show preview section
                     previewSection.style.display = 'block';
                     status.textContent = 'Photo loaded successfully! Click "Generate Printable PDF" when ready.';
@@ -257,8 +259,8 @@
         function generatePDF() {
             status.textContent = 'Generating PDF... This may take a few seconds.';
 
-            // Use html2canvas to capture the photo grid
-            html2canvas(photoGrid, {
+            // Use html2canvas to capture the PDF container
+            html2canvas(pdfContainer, {
                 scale: 3, // Higher scale for better quality
                 useCORS: true,
                 logging: false
@@ -278,25 +280,18 @@
                 const photoHeight = 45; // 4.5cm = 45mm
                 const totalRowWidth = 5 * photoWidth; // 175mm
                 
-                // Center the row horizontally
+                // Position at the TOP of the page (10mm from top)
                 const startX = (pdfWidth - totalRowWidth) / 2;
-                // Position vertically in the middle
-                const startY = (pdfHeight - photoHeight) / 2;
+                const startY = 10; // 10mm from top
 
                 // Convert canvas to image data
                 const imgData = canvas.toDataURL('image/jpeg', 0.95);
 
-                // Add the image to PDF
+                // Add ONLY the image to PDF - no text, no additional content
                 pdf.addImage(imgData, 'JPEG', startX, startY, totalRowWidth, photoHeight);
 
-                // Add some helpful text
-                pdf.setFontSize(10);
-                pdf.setTextColor(100);
-                pdf.text('Passport Photos - 3.5cm × 4.5cm - Cut along the lines', pdfWidth / 2, startY + photoHeight + 10, { align: 'center' });
-                pdf.text(`Generated on: ${new Date().toLocaleDateString()}`, pdfWidth / 2, startY + photoHeight + 15, { align: 'center' });
-
                 // Save the PDF
-                pdf.save('passport-photos-5-in-row.pdf');
+                pdf.save('passport-photos.pdf');
                 
                 status.textContent = 'PDF generated successfully! Check your downloads folder.';
             }).catch(error => {
@@ -309,6 +304,7 @@
             fileInput.value = '';
             previewSection.style.display = 'none';
             status.textContent = '';
+            pdfContainer.innerHTML = '';
             
             // Clear all photo cells
             for (let i = 0; i < 5; i++) {
