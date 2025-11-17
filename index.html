@@ -117,9 +117,28 @@
             color: #666;
         }
         
-        /* PDF-specific styles that won't show in the web view */
-        .pdf-only {
-            display: none;
+        /* PDF container - positioned off-screen */
+        #pdfContainer {
+            position: absolute;
+            left: -9999px;
+            top: -9999px;
+            width: 17.5cm; /* 5 photos × 3.5cm */
+            height: 4.5cm;
+        }
+        .pdf-photo-grid {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+        .pdf-photo-cell {
+            width: 3.5cm;
+            height: 4.5cm;
+            overflow: hidden;
+        }
+        .pdf-photo-cell img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
         }
     </style>
 </head>
@@ -148,10 +167,10 @@
         </div>
 
         <div class="status" id="status"></div>
-        
-        <!-- Hidden container for PDF generation -->
-        <div id="pdfContainer" style="display: none;"></div>
     </div>
+
+    <!-- PDF Container - positioned off-screen but visible to html2canvas -->
+    <div id="pdfContainer"></div>
 
     <script>
         // Initialize jsPDF
@@ -165,7 +184,9 @@
         const status = document.getElementById('status');
         const pdfContainer = document.getElementById('pdfContainer');
 
-        // Create 5 photo cells
+        let currentImageData = null;
+
+        // Create 5 photo cells for preview
         for (let i = 0; i < 5; i++) {
             const cell = document.createElement('div');
             cell.className = 'photo-cell';
@@ -209,6 +230,8 @@
 
             const reader = new FileReader();
             reader.onload = function(e) {
+                currentImageData = e.target.result;
+                
                 const img = new Image();
                 img.onload = function() {
                     // Display preview in all 5 cells
@@ -216,94 +239,96 @@
                         const cell = document.getElementById(`photoCell${i}`);
                         cell.innerHTML = '';
                         const previewImg = document.createElement('img');
-                        previewImg.src = e.target.result;
+                        previewImg.src = currentImageData;
                         cell.appendChild(previewImg);
                     }
-                    
-                    // Also prepare the PDF container
-                    pdfContainer.innerHTML = '';
-                    const pdfGrid = document.createElement('div');
-                    pdfGrid.style.display = 'flex';
-                    pdfGrid.style.gap = '0';
-                    
-                    for (let i = 0; i < 5; i++) {
-                        const pdfCell = document.createElement('div');
-                        pdfCell.style.width = '3.5cm';
-                        pdfCell.style.height = '4.5cm';
-                        pdfCell.style.overflow = 'hidden';
-                        pdfCell.style.display = 'flex';
-                        pdfCell.style.alignItems = 'center';
-                        pdfCell.style.justifyContent = 'center';
-                        
-                        const pdfImg = document.createElement('img');
-                        pdfImg.src = e.target.result;
-                        pdfImg.style.width = '100%';
-                        pdfImg.style.height = '100%';
-                        pdfImg.style.objectFit = 'cover';
-                        
-                        pdfCell.appendChild(pdfImg);
-                        pdfGrid.appendChild(pdfCell);
-                    }
-                    
-                    pdfContainer.appendChild(pdfGrid);
                     
                     // Show preview section
                     previewSection.style.display = 'block';
                     status.textContent = 'Photo loaded successfully! Click "Generate Printable PDF" when ready.';
                 };
-                img.src = e.target.result;
+                img.src = currentImageData;
             };
             reader.readAsDataURL(file);
         }
 
         function generatePDF() {
+            if (!currentImageData) {
+                status.textContent = 'Please upload a photo first.';
+                return;
+            }
+
             status.textContent = 'Generating PDF... This may take a few seconds.';
 
-            // Use html2canvas to capture the PDF container
-            html2canvas(pdfContainer, {
-                scale: 3, // Higher scale for better quality
-                useCORS: true,
-                logging: false
-            }).then(canvas => {
-                // Create PDF in A4 format
-                const pdf = new jsPDF({
-                    orientation: 'portrait',
-                    unit: 'mm',
-                    format: 'a4'
+            // Prepare the PDF container with the current image
+            pdfContainer.innerHTML = '';
+            const pdfGrid = document.createElement('div');
+            pdfGrid.className = 'pdf-photo-grid';
+            
+            for (let i = 0; i < 5; i++) {
+                const pdfCell = document.createElement('div');
+                pdfCell.className = 'pdf-photo-cell';
+                
+                const pdfImg = document.createElement('img');
+                pdfImg.src = currentImageData;
+                
+                pdfCell.appendChild(pdfImg);
+                pdfGrid.appendChild(pdfCell);
+            }
+            
+            pdfContainer.appendChild(pdfGrid);
+
+            // Give a small delay to ensure the images are loaded in the DOM
+            setTimeout(() => {
+                // Use html2canvas to capture the PDF container
+                html2canvas(pdfContainer, {
+                    scale: 3, // Higher scale for better quality
+                    useCORS: true,
+                    logging: false,
+                    width: 595, // A4 width in pixels at 72 DPI (21cm ≈ 595px)
+                    height: 170  // Height for our photo row (4.5cm ≈ 170px)
+                }).then(canvas => {
+                    // Create PDF in A4 format
+                    const pdf = new jsPDF({
+                        orientation: 'portrait',
+                        unit: 'mm',
+                        format: 'a4'
+                    });
+
+                    const pdfWidth = pdf.internal.pageSize.getWidth();
+                    const pdfHeight = pdf.internal.pageSize.getHeight();
+                    
+                    // Calculate dimensions for 5 photos in one row
+                    const photoWidth = 35; // 3.5cm = 35mm
+                    const photoHeight = 45; // 4.5cm = 45mm
+                    const totalRowWidth = 5 * photoWidth; // 175mm
+                    
+                    // Position at the TOP of the page (10mm from top)
+                    const startX = (pdfWidth - totalRowWidth) / 2;
+                    const startY = 10; // 10mm from top
+
+                    // Convert canvas to image data
+                    const imgData = canvas.toDataURL('image/jpeg', 1.0);
+
+                    // Add ONLY the image to PDF - no text, no additional content
+                    pdf.addImage(imgData, 'JPEG', startX, startY, totalRowWidth, photoHeight);
+
+                    // Save the PDF
+                    pdf.save('passport-photos.pdf');
+                    
+                    status.textContent = 'PDF generated successfully! Check your downloads folder.';
+                }).catch(error => {
+                    console.error('Error generating PDF:', error);
+                    status.textContent = 'Error generating PDF. Please try again.';
                 });
-
-                const pdfWidth = pdf.internal.pageSize.getWidth();
-                const pdfHeight = pdf.internal.pageSize.getHeight();
-                
-                // Calculate dimensions for 5 photos in one row
-                const photoWidth = 35; // 3.5cm = 35mm
-                const photoHeight = 45; // 4.5cm = 45mm
-                const totalRowWidth = 5 * photoWidth; // 175mm
-                
-                // Position at the TOP of the page (10mm from top)
-                const startX = (pdfWidth - totalRowWidth) / 2;
-                const startY = 10; // 10mm from top
-
-                // Convert canvas to image data
-                const imgData = canvas.toDataURL('image/jpeg', 0.95);
-
-                // Add ONLY the image to PDF - no text, no additional content
-                pdf.addImage(imgData, 'JPEG', startX, startY, totalRowWidth, photoHeight);
-
-                // Save the PDF
-                pdf.save('passport-photos.pdf');
-                
-                status.textContent = 'PDF generated successfully! Check your downloads folder.';
-            }).catch(error => {
-                console.error('Error generating PDF:', error);
-                status.textContent = 'Error generating PDF. Please try again.';
-            });
+            }, 100);
         }
 
         function resetApp() {
             fileInput.value = '';
             previewSection.style.display = 'none';
             status.textContent = '';
+            currentImageData = null;
             pdfContainer.innerHTML = '';
             
             // Clear all photo cells
