@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Passport Photo Printer - 5 in a Row</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -116,32 +115,6 @@
             font-weight: bold;
             color: #666;
         }
-        
-        /* PDF container - positioned off-screen */
-        #pdfContainer {
-            position: absolute;
-            left: -9999px;
-            top: -9999px;
-            width: 21cm; /* Full A4 width to use all available space */
-            height: 4.5cm;
-        }
-        .pdf-photo-grid {
-            display: flex;
-            width: 100%;
-            height: 100%;
-            justify-content: space-between; /* Distribute space evenly between photos */
-        }
-        .pdf-photo-cell {
-            width: 3.5cm;
-            height: 4.5cm;
-            overflow: hidden;
-            flex-shrink: 0; /* Prevent photos from shrinking */
-        }
-        .pdf-photo-cell img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
     </style>
 </head>
 <body>
@@ -171,9 +144,6 @@
         <div class="status" id="status"></div>
     </div>
 
-    <!-- PDF Container - positioned off-screen but visible to html2canvas -->
-    <div id="pdfContainer"></div>
-
     <script>
         // Initialize jsPDF
         const { jsPDF } = window.jspdf;
@@ -184,7 +154,6 @@
         const previewSection = document.getElementById('previewSection');
         const photoGrid = document.getElementById('photoGrid');
         const status = document.getElementById('status');
-        const pdfContainer = document.getElementById('pdfContainer');
 
         let currentImageData = null;
 
@@ -260,75 +229,59 @@
                 return;
             }
 
-            status.textContent = 'Generating PDF... This may take a few seconds.';
+            status.textContent = 'Generating PDF...';
 
-            // Prepare the PDF container with the current image
-            pdfContainer.innerHTML = '';
-            const pdfGrid = document.createElement('div');
-            pdfGrid.className = 'pdf-photo-grid';
+            // Create PDF in A4 format
+            const pdf = new jsPDF({
+                orientation: 'portrait',
+                unit: 'mm',
+                format: 'a4'
+            });
+
+            const pdfWidth = pdf.internal.pageSize.getWidth(); // 210mm
+            const pdfHeight = pdf.internal.pageSize.getHeight(); // 297mm
             
-            for (let i = 0; i < 5; i++) {
-                const pdfCell = document.createElement('div');
-                pdfCell.className = 'pdf-photo-cell';
-                
-                const pdfImg = document.createElement('img');
-                pdfImg.src = currentImageData;
-                
-                pdfCell.appendChild(pdfImg);
-                pdfGrid.appendChild(pdfCell);
-            }
+            // Exact passport photo dimensions
+            const photoWidth = 35; // 3.5cm = 35mm
+            const photoHeight = 45; // 4.5cm = 45mm
             
-            pdfContainer.appendChild(pdfGrid);
+            // Calculate total width for 5 photos
+            const totalRowWidth = 5 * photoWidth; // 175mm
+            
+            // Calculate minimal margins - centered horizontally
+            const leftRightMargin = (pdfWidth - totalRowWidth) / 2; // (210-175)/2 = 17.5mm each side
+            
+            // Position at the VERY TOP of the page (0.5mm from top - absolute minimum)
+            const startY = 0.5;
 
-            // Give a small delay to ensure the images are loaded in the DOM
-            setTimeout(() => {
-                // Use html2canvas to capture the PDF container
-                html2canvas(pdfContainer, {
-                    scale: 3,
-                    useCORS: true,
-                    logging: false,
-                    width: 794, // A4 width in pixels at 96 DPI (21cm ≈ 794px)
-                    height: 170 // Height for our photo row (4.5cm ≈ 170px)
-                }).then(canvas => {
-                    // Create PDF in A4 format
-                    const pdf = new jsPDF({
-                        orientation: 'portrait',
-                        unit: 'mm',
-                        format: 'a4'
-                    });
-
-                    const pdfWidth = pdf.internal.pageSize.getWidth(); // 210mm
-                    const pdfHeight = pdf.internal.pageSize.getHeight(); // 297mm
+            // Load the image and add it 5 times to the PDF
+            const img = new Image();
+            img.onload = function() {
+                // Add 5 photos in a single row
+                for (let i = 0; i < 5; i++) {
+                    const xPos = leftRightMargin + (i * photoWidth);
                     
-                    // Calculate total width needed for 5 photos
-                    const photoWidth = 35; // 3.5cm = 35mm
-                    const photoHeight = 45; // 4.5cm = 45mm
-                    const totalRowWidth = 5 * photoWidth; // 175mm
-                    
-                    // Calculate minimal margins
-                    // Total A4 width is 210mm, we need 175mm for photos
-                    // This leaves 35mm for left+right margins = 17.5mm each side
-                    const leftRightMargin = (pdfWidth - totalRowWidth) / 2;
-                    
-                    // Position at the VERY TOP of the page (1mm from top - minimum possible)
-                    const startX = leftRightMargin;
-                    const startY = 1; // 1mm from top - absolute minimum
-
-                    // Convert canvas to image data
-                    const imgData = canvas.toDataURL('image/jpeg', 1.0);
-
-                    // Add ONLY the image to PDF - no text, no additional content
-                    pdf.addImage(imgData, 'JPEG', startX, startY, totalRowWidth, photoHeight);
-
-                    // Save the PDF
-                    pdf.save('passport-photos.pdf');
-                    
-                    status.textContent = 'PDF generated successfully! Check your downloads folder.';
-                }).catch(error => {
-                    console.error('Error generating PDF:', error);
-                    status.textContent = 'Error generating PDF. Please try again.';
-                });
-            }, 100);
+                    // Add the image to PDF at exact passport size
+                    pdf.addImage(
+                        currentImageData, 
+                        'JPEG', 
+                        xPos, 
+                        startY, 
+                        photoWidth, 
+                        photoHeight
+                    );
+                }
+                
+                // Save the PDF
+                pdf.save('passport-photos.pdf');
+                status.textContent = 'PDF generated successfully! Check your downloads folder.';
+            };
+            
+            img.onerror = function() {
+                status.textContent = 'Error loading image. Please try again.';
+            };
+            
+            img.src = currentImageData;
         }
 
         function resetApp() {
@@ -336,7 +289,6 @@
             previewSection.style.display = 'none';
             status.textContent = '';
             currentImageData = null;
-            pdfContainer.innerHTML = '';
             
             // Clear all photo cells
             for (let i = 0; i < 5; i++) {
