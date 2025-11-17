@@ -122,18 +122,20 @@
             position: absolute;
             left: -9999px;
             top: -9999px;
-            width: 17.5cm; /* 5 photos × 3.5cm */
+            width: 21cm; /* Full A4 width to use all available space */
             height: 4.5cm;
         }
         .pdf-photo-grid {
             display: flex;
             width: 100%;
             height: 100%;
+            justify-content: space-between; /* Distribute space evenly between photos */
         }
         .pdf-photo-cell {
             width: 3.5cm;
             height: 4.5cm;
             overflow: hidden;
+            flex-shrink: 0; /* Prevent photos from shrinking */
         }
         .pdf-photo-cell img {
             width: 100%;
@@ -282,11 +284,11 @@
             setTimeout(() => {
                 // Use html2canvas to capture the PDF container
                 html2canvas(pdfContainer, {
-                    scale: 3, // Higher scale for better quality
+                    scale: 3,
                     useCORS: true,
                     logging: false,
-                    width: 595, // A4 width in pixels at 72 DPI (21cm ≈ 595px)
-                    height: 170  // Height for our photo row (4.5cm ≈ 170px)
+                    width: 794, // A4 width in pixels at 96 DPI (21cm ≈ 794px)
+                    height: 170 // Height for our photo row (4.5cm ≈ 170px)
                 }).then(canvas => {
                     // Create PDF in A4 format
                     const pdf = new jsPDF({
@@ -295,17 +297,22 @@
                         format: 'a4'
                     });
 
-                    const pdfWidth = pdf.internal.pageSize.getWidth();
-                    const pdfHeight = pdf.internal.pageSize.getHeight();
+                    const pdfWidth = pdf.internal.pageSize.getWidth(); // 210mm
+                    const pdfHeight = pdf.internal.pageSize.getHeight(); // 297mm
                     
-                    // Calculate dimensions for 5 photos in one row
+                    // Calculate total width needed for 5 photos
                     const photoWidth = 35; // 3.5cm = 35mm
                     const photoHeight = 45; // 4.5cm = 45mm
                     const totalRowWidth = 5 * photoWidth; // 175mm
                     
-                    // Position at the TOP of the page (10mm from top)
-                    const startX = (pdfWidth - totalRowWidth) / 2;
-                    const startY = 10; // 10mm from top
+                    // Calculate minimal margins
+                    // Total A4 width is 210mm, we need 175mm for photos
+                    // This leaves 35mm for left+right margins = 17.5mm each side
+                    const leftRightMargin = (pdfWidth - totalRowWidth) / 2;
+                    
+                    // Position at the VERY TOP of the page (1mm from top - minimum possible)
+                    const startX = leftRightMargin;
+                    const startY = 1; // 1mm from top - absolute minimum
 
                     // Convert canvas to image data
                     const imgData = canvas.toDataURL('image/jpeg', 1.0);
